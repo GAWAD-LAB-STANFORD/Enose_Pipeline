@@ -7,18 +7,15 @@ source("Scripts/Enose/src/setup.R")
 source("Scripts/Enose/src/helper.R")
 
 
-cexpt = expt # name of the sample folder
+cexpt = expt
 HTP = TRUE # Should in-vial relative humidity, temperature and pressure be included as features
-DEBUG = T
 
 files = list.files(sprintf("%s/%s/Trimmed", data_dir, cexpt))
 files = files[grepl(".txt$", files)]
 experiments = apply(expand.grid(samples, sensors), 1, function(x) 
   paste(x[1], x[2], sep="_"))
 qdat = GetQDat(data_dir, cexpt)
-
 GetSniffs = function(v){
-  # Assign each sniff an index, using the "V" runs to segment sniffs
   
   vlevels = unique(v)
   ncyc = 0
@@ -46,16 +43,16 @@ GetSniffs = function(v){
   }
   sniffs
 }
-#print (samples)
-#print (sensors)
+print (samples)
+print (sensors)
 expdat = list()
 ix = 0
 for(i in 1:length(sensors)){
   for(j in 1:length(samples)){
     ix = ix + 1
-    if (DEBUG) print(ix)
+    print(ix)
     experiment = paste(samples[j], sensors[i], sep="_")
-    if (DEBUG) print (experiment)
+    print (experiment)
     fileset = files[grepl(experiment, files)]
     dat = list()
     for(k in 1:length(fileset)){
@@ -87,14 +84,27 @@ for(i in 1:length(sensors)){
     expdat[[ix]] = dsup
   }
 }
-
-expdat = do.call(rbind, expdat) # Stack all experiments (groups) into a single, long data frame
+expdat = do.call(rbind, expdat)
 expdat = expdat %>% group_by(grp, vial, sensor) %>% 
-  mutate(sniffid = sprintf("%s_%s_%s_%d", grp[1], vial[1], sensor[1], sniff)) # Create a sniff id that is unique for the entire data set
+  mutate(sniffid = sprintf("%s_%s_%s_%d", grp[1], vial[1], sensor[1], sniff))
 expdat = expdat %>% group_by(sample, sensor, grp) %>%
-  mutate(normres = Res/max(Res)) # Per group normalize resistance value
+  mutate(normres = Res/max(Res))
+
+start_time = args[2]
+stop_time = args[3]
+k = expdat %>% group_by(vial, grp) %>% summarise(first = min(Time), last=max(Time), duration = (last-first)/(1000*60)) %>% 
+  arrange(first) %>% ungroup() %>% mutate(expt_time = cumsum(duration))
+upper = which(k$expt_time >= as.numeric(stop_time))
+lower = which(k$expt_time <= as.numeric(start_time))
+if (length(upper)==0) {upper=nrow(k)} else {upper = min(upper)}
+if (length(lower)==0) {lower=0} else {lower = max(lower)}
+k = k[lower:upper,]
+
+expdat = expdat %>% filter(grp %in% k$grp)
+
 write.csv(expdat, 
           file= sprintf("%s/%s/allexp.csv", data_dir, cexpt),
           quote=F, row.names = F)
+
 
 

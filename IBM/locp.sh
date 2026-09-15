@@ -16,9 +16,8 @@ echo "Enose analysis start $(date)"
 echo "Setting reference directory $(date)"
 BASEDIR="/oak/stanford/groups/cgawad/Scripts/Enose/"
 SAMPLE=$1
-
+shift
 # Proportion of total time to truncate the data at (the res-time data will be truncated to the nearest run)
-TRUNC_PROP=$2
 BASE_DATA_DIR="/oak/stanford/groups/cgawad/Enose/${SAMPLE}"
 cd $BASE_DATA_DIR
 cp *.csv SampleSheet.csv
@@ -33,6 +32,7 @@ echo "Now use data in folder directory to run script"
 RESULTS_DIR="$(date '+%Y-%m-%d-%H-%M-%S')_Results"
 cp -r ./raw_data/homing/ ./
 cp ./raw_data/EVA* ./
+cp ./raw_data/*SampleSheet.csv ./SampleSheet.csv
 FULL="${BASE_DATA_DIR}/Full"
 TRIMMED="${BASE_DATA_DIR}/Trimmed"
 BME="${BASE_DATA_DIR}/BME"
@@ -41,14 +41,22 @@ FIGS="${BASE_DATA_DIR}/figs"
 echo "Result folder: $SAMPLE in $RESULTS_DIR"
 
 res="abs"
-while getopt s: flag
+START_TIME=0
+STOP_TIME=10000
+while getopts sl:u: flag
 do
-    case "$(flag)" in
+    case $flag in
         s) res="scaled"
+           ;;
+        l) START_TIME="$OPTARG"
+           ;;
+        u) STOP_TIME="$OPTARG"
+           ;;
     esac
 done
 echo "Resistance trace curve mode: $res"
-
+echo "start time: $START_TIME"
+echo "stop time:  $STOP_TIME"
 echo "Make result directories"
 mkdir $BASE_DATA_DIR/Full
 mkdir $BASE_DATA_DIR/Trimmed
@@ -85,15 +93,15 @@ echo "Done IBM script $(date)"
 echo "Start SRC $(date)"
 echo "Start consolidating data $(date)"
 ml R/4.0.2
-Rscript ${BASEDIR}/src/consolidate_data.R $SAMPLE
+Rscript ${BASEDIR}/src/consolidate_data.R $SAMPLE $START_TIME $STOP_TIME
 echo "Done consolidating data $(date)"
 sleep 20
 echo "Start normalizing data $(date)"
-Rscript ${BASEDIR}/src/normalize.R $SAMPLE
+Rscript ${BASEDIR}/src/normalize.R $SAMPLE $START_TIME $STOP_TIME
 echo "Done normalizing data $(date)"
 sleep 20
 echo "Start trace.R $(date)"
-Rscript ${BASEDIR}/src/trace.R $SAMPLE $res $TRUNC_PROP
+Rscript ${BASEDIR}/src/trace.R $SAMPLE $res $START_TIME $STOP_TIME
 echo "Done trace.R $(date)"
 echo "Done SRC $(date)"
 
@@ -104,6 +112,7 @@ mv BME $RESULTS_DIR/BME
 mv Error $RESULTS_DIR/Error
 mv figs $RESULTS_DIR/figs
 mv allexp.csv $RESULTS_DIR/allexp.csv
+mv SampleSheet.csv $RESULTS_DIR/SampleSheet.csv
 rm -r __pycache__
 rm rename.py raw.py raw.fixed.py food_dict.py SampleSheet.csv
 rm -r homing/ 

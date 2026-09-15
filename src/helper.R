@@ -68,14 +68,9 @@ GetFeats = function(fn, sniff_cutoff=2, expt=NA, parts=NA){
   if (!is.na(parts)) {
     featsw = featsw %>% filter(grp %in% parts$grp)
   }
-  if (is.na(expt)){
-    sample = read.csv(sprintf("Dev/Enose/IBM/%s", sample_sheet), stringsAsFactors = F, header=F)
-  } else {
-    sample = read.csv(sprintf("Data/Enose/%s/%s", expt, sample_sheet), stringsAsFactors = F, header=F)
-  }
-  
-  colnames(sample) = c("vial", "sample")
-  sample$vial = paste("vial", sample$vial, sep="")
+  sample = ss_dat[, c("Vial_Position", "Sample_ID")] %>% mutate(vial = paste("vial", Vial_Position, sep=""),
+                                                                sample = Sample_ID) %>%
+    dplyr::select(vial, sample)
   feats = featsw %>% inner_join(sample, by="vial") 
   
   ######## Remove NAs ..check later why we have them in the first place
@@ -89,6 +84,7 @@ GetFeats = function(fn, sniff_cutoff=2, expt=NA, parts=NA){
   feats = feats %>% filter(sniff > sniff_cutoff)
   feats
 }
+
 
 GetRRLDADir = function(feats){
   pi = feats %>% group_by(sample) %>% dplyr::summarise(n=n()) %>% mutate(pi = n/sum(n))
@@ -256,7 +252,6 @@ MLRPenPerformance = function(train, test, niter=100, alfa=1){
 }
 
 ########### xgboost ######################
-
 XGBoostPerformance = function(train, test, niter=100){
   
   wt = table(train$label)
@@ -382,22 +377,19 @@ XGBoostPerformance = function(train, test, niter=100){
     objective='binary:logistic',
     tuneGrid = grid_default)
     
-  
+  if (is.na(test)) return(model)
   p = predict(model ,test, type="prob")
   p1 = predict(model ,test)
-  sum(p1==test$label)/length(p1)
+  #sum(p1==test$label)/length(p1)
   pred = prediction(p[,2], test$label)
-  test$hit = (test$label==p1)
+  #test$hit = (test$label==p1)
   auc_ROCR <- performance(pred, measure = "auc")
   rocurve = performance(pred, "tpr", "fpr")
   prcurve = performance(pred, "prec", "rec")
-  auc_ROCR@y.values[[1]]
-  unlist(rocurve@y.values)[which.min(abs(unlist(rocurve@x.values) - 0.05))]
-  df = data.frame(fpr = unlist(rocurve@x.values), tpr = unlist(rocurve@y.values),
-                  auroc = auc_ROCR@y.values[[1]])
-  write.csv(df, file=sprintf("Dev/Enose/src/auroc1006_%s.csv", paste(levels(test$label), collapse="_")))
-  save(model, file="Dev/Enose/models/Plasma_hibac_1006_0915_0914.RData")
+  auc = auc_ROCR@y.values[[1]]
+  list(auc=auc, rocurve=rocurve, prcurve=prcurve)
 }
+
 FitSpline = function(d){
   
   if (d$V[1]==100){
